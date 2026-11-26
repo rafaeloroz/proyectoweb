@@ -1,5 +1,8 @@
 package com.escudo.app
 
+import android.Manifest
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -16,6 +19,10 @@ data class AppEntry(
     /** Motivo de sospecha; null si parece instalada normalmente. */
     val reason: String?,
     val isNew: Boolean = false,
+    /** Puede dibujar ventanas encima de otras apps (típico del adware). */
+    val canOverlay: Boolean = false,
+    /** Es administradora del dispositivo (impide desinstalarla). */
+    val isAdmin: Boolean = false,
 )
 
 object AppScanner {
@@ -73,56 +80,107 @@ object AppScanner {
     private fun isSystem(ai: ApplicationInfo) =
         (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
 
-    fun evaluate(ctx: Context, pkg: String, known: Set<String>? = null): AppEntry? {
-        val pm = ctx.packageManager
+    private val ADWARE_WORDS = listOf(
+        "cleaner", "clean", "booster", "boost", "limpiador", "limpieza", "limpiar",
+        "optimizer", "optimizador", "junk", "speed up", "acelerador", "battery saver",
+        "ahorrador de bateria", "ahorrador de batería", "phone master", "cooler", "enfriador",
+        "antivirus free", "virus cleaner",
+    )
+
+    /** Datos que se calculan una sola vez por análisis. */
+    private class Ctx(c: Context, val known: Set<String>?) {
+        val pm: PackageManager = c.packageManager
+        val ops: AppOpsManager? = c.getSystemService(AppOpsManager::class.java)
+        val admins: Set<String> = try {
+            c.getSystemService(DevicePolicyManager::class.java)
+                ?.activeAdmins?.map { it.packageName }?.toSet() ?: emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private fun canOverlay(cx: Ctx, info: PackageInfo, uid: Int): Boolean {
+        if (info.requestedPermissions?.contains(Manifest.permission.SYSTEM_ALERT_WINDOW) != true) return false
+        val ops = cx.ops ?: return false
+        return try {
+            val mode = if (Build.VERSION.SDK_INT >= 29) {
+                ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, info.packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                ops.checkOpNoThrow(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, uid, info.packageName)
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun evaluate(ctx: Context, pkg: String): AppEntry? {
+        val cx = Ctx(ctx, null)
         val info = try {
             @Suppress("DEPRECATION")
-            pm.getPackageInfo(pkg, 0)
+            cx.pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
         } catch (_: Exception) {
             return null
         }
-        return evaluate(pm, info, known)
+        return evaluate(cx, info)
     }
 
-    private fun evaluate(pm: PackageManager, info: PackageInfo, known: Set<String>?): AppEntry? {
+    private fun evaluate(cx: Ctx, info: PackageInfo): AppEntry? {
+        val pm = cx.pm
         val ai = info.applicationInfo ?: return null
         val pkg = info.packageName
         val system = isSystem(ai)
+        val label = pm.getApplicationLabel(ai).toString()
         val installer = installerOf(pm, pkg)
         val installerLabel = labelOf(pm, installer)
-        val reason: String? = if (system) {
-            if (isSilentInstaller(pkg)) "Servicio del sistema que instala apps sin pedir permiso" else null
-        } else when {
-            isSilentInstaller(installer) -> "Instalada en segundo plano por $installerLabel"
-            installer == null -> "Sin instalador registrado (la instaló el sistema u otra app oculta)"
-            installer in TRUSTED_STORES || installer in MANUAL_INSTALLERS -> null
-            else -> "Instalada por $installerLabel, que no es una tienda de apps"
+        val reasons = ArrayList<String>()
+        var overlay = false
+        val admin = pkg in cx.admins
+        if (system) {
+            if (isSilentInstaller(pkg)) reasons += "Servicio del sistema que instala apps sin pedir permiso"
+        } else {
+            when {
+                isSilentInstaller(installer) -> reasons += "Instalada en segundo plano por $installerLabel"
+                installer == null -> reasons += "Sin instalador registrado (la instaló el sistema u otra app oculta)"
+                installer in TRUSTED_STORES || installer in MANUAL_INSTALLERS -> {}
+                else -> reasons += "Instalada por $installerLabel, que no es una tienda de apps"
+            }
+            val text = (label + " " + pkg).lowercase()
+            if (ADWARE_WORDS.any { text.contains(it) }) {
+                reasons += "Se presenta como app de limpieza/optimización: muchas de estas son adware"
+            }
+            overlay = canOverlay(cx, info, ai.uid)
+            if (overlay) reasons += "Puede mostrar ventanas y anuncios encima de otras apps"
+            if (admin) reasons += "Es administradora del dispositivo, por eso no te deja desinstalarla"
+            if (pm.getLaunchIntentForPackage(pkg) == null) reasons += "No tiene ícono en el menú de apps (oculta)"
         }
-        val isNew = known != null && !system && pkg !in known
+        val isNew = cx.known != null && !system && pkg !in cx.known
         return AppEntry(
             pkg = pkg,
-            label = pm.getApplicationLabel(ai).toString(),
+            label = label,
             installer = installer,
             installerLabel = installerLabel,
             firstInstall = info.firstInstallTime,
             isSystem = system,
-            reason = reason,
+            reason = if (reasons.isEmpty()) null else reasons.joinToString("\n⚠ "),
             isNew = isNew,
+            canOverlay = overlay,
+            isAdmin = admin,
         )
     }
 
     /** Apps del usuario + servicios del sistema que instalan apps en silencio. */
     fun scan(ctx: Context): List<AppEntry> {
-        val pm = ctx.packageManager
-        val known = Prefs.knownPackages(ctx)
+        val cx = Ctx(ctx, Prefs.knownPackages(ctx))
         @Suppress("DEPRECATION")
-        val all = pm.getInstalledPackages(0)
+        val all = cx.pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
         return all.asSequence()
             .filter { it.packageName != ctx.packageName }
-            .mapNotNull { evaluate(pm, it, known) }
+            .mapNotNull { evaluate(cx, it) }
             .filter { !it.isSystem || it.reason != null }
             .sortedWith(
-                compareByDescending<AppEntry> { it.reason != null || it.isNew }
+                compareByDescending<AppEntry> { it.reason?.split('\n')?.size ?: if (it.isNew) 0 else -1 }
                     .thenByDescending { it.firstInstall }
             )
             .toList()

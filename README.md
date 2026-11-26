@@ -23,6 +23,20 @@ App Android (Kotlin, sin dependencias externas) con dos funciones:
 
 > Android no permite que una app normal desinstale otras sin confirmación; por eso siempre aparece el diálogo del sistema.
 
+## 3. Detección de adware
+Marca también apps que pueden **mostrarse encima de otras** (anuncios a pantalla completa), que son **administradoras del dispositivo** (para impedir que las desinstales), que **ocultan su ícono** o que se presentan como "limpiador/booster". Botón para quitarles esos permisos.
+
+## 4. Limpiar caché
+Borra la caché de **todas** las apps con la función oficial de Android 11+ (`ACTION_CLEAR_APP_CACHE`). Requiere el permiso "Acceso a todos los archivos" y muestra cuánto espacio se liberó.
+
+## 5. Modo juego
+Sin root no se puede priorizar el tráfico de un juego sobre otras apps (QoS real), pero sí:
+- Wi-Fi en modo **baja latencia** (`WIFI_MODE_FULL_LOW_LATENCY`), que desactiva el ahorro de energía del Wi-Fi.
+- Cierra procesos de apps en segundo plano.
+- "No molestar" opcional durante la partida.
+- Medición de **ping y jitter** cada 5 s en la notificación.
+- Con el bloqueador activo, los anuncios dentro de los juegos tampoco cargan.
+
 ## Cómo obtener el APK
 Cada `push` compila el APK con GitHub Actions:
 - **Releases** del repositorio → descarga `Escudo.apk` desde el móvil, o

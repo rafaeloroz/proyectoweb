@@ -2,12 +2,22 @@ package com.escudo.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.os.StatFs
+import android.os.storage.StorageManager
+import android.provider.Settings
+import android.text.format.Formatter
+import android.widget.CheckBox
 import android.os.Handler
 import android.os.Looper
 import android.widget.Button
@@ -28,6 +38,11 @@ class MainActivity : Activity() {
     private lateinit var tvRecent: TextView
     private lateinit var tvNewApps: TextView
     private lateinit var btnUpdate: Button
+    private lateinit var swGame: Switch
+    private lateinit var cbDnd: CheckBox
+    private lateinit var tvGame: TextView
+    private lateinit var tvStorage: TextView
+    private var freeBefore = 0L
     private var ignoreSwitch = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -64,6 +79,29 @@ class MainActivity : Activity() {
             }
         }
         btnUpdate.setOnClickListener { downloadList() }
+
+        swGame = findViewById(R.id.swGame)
+        cbDnd = findViewById(R.id.cbDnd)
+        tvGame = findViewById(R.id.tvGame)
+        tvStorage = findViewById(R.id.tvStorage)
+        findViewById<Button>(R.id.btnCache).setOnClickListener { clearCache() }
+        cbDnd.setOnCheckedChangeListener { _, checked ->
+            val nm = getSystemService(NotificationManager::class.java)
+            if (checked && !nm.isNotificationPolicyAccessGranted) {
+                Toast.makeText(this, "Dale permiso a Escudo para controlar \"No molestar\"", Toast.LENGTH_LONG).show()
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+        }
+        swGame.setOnCheckedChangeListener { _, checked ->
+            if (ignoreSwitch) return@setOnCheckedChangeListener
+            if (checked) {
+                startForegroundService(
+                    Intent(this, GameModeService::class.java).putExtra(GameModeService.EXTRA_DND, cbDnd.isChecked)
+                )
+            } else {
+                startService(Intent(this, GameModeService::class.java).setAction(GameModeService.ACTION_STOP))
+            }
+        }
         findViewById<Button>(R.id.btnApps).setOnClickListener {
             startActivity(Intent(this, AppsActivity::class.java))
         }
@@ -103,6 +141,7 @@ class MainActivity : Activity() {
         ignoreSwitch = true
         swVpn.isChecked = AdBlockVpnService.isRunning
         swMonitor.isChecked = MonitorService.isRunning
+        swGame.isChecked = GameModeService.isRunning
         ignoreSwitch = false
     }
 
@@ -127,10 +166,62 @@ class MainActivity : Activity() {
                 .append("Ve a Ajustes → Conexiones/Red → DNS privado y ponlo en \"Desactivado\".")
         }
         tvStatus.text = sb.toString()
+        tvStorage.text = "Espacio libre: " + Formatter.formatShortFileSize(this, freeBytes())
+        tvGame.text = if (GameModeService.isRunning) {
+            val p = GameModeService.lastPing
+            buildString {
+                append(if (p >= 0) "Ping: $p ms · Jitter: ${GameModeService.jitter} ms" else "Midiendo ping…")
+                append("\nApps en segundo plano cerradas: ${GameModeService.killedApps}")
+                if (GameModeService.wifiLowLatency) append("\nWi-Fi en modo baja latencia ✔")
+            }
+        } else ""
         tvBlocked.text = "Anuncios/rastreadores bloqueados: ${AdBlockVpnService.blockedCount.get()}"
         tvListSize.text = if (Blocklist.loaded) "Dominios en la lista: ${Blocklist.size}" else "Cargando lista..."
         val recent = AdBlockVpnService.recentBlocked()
         tvRecent.text = if (recent.isEmpty()) "(todavía nada)" else recent.joinToString("\n")
+    }
+
+    private fun freeBytes(): Long = try {
+        StatFs(Environment.getDataDirectory().path).availableBytes
+    } catch (_: Exception) {
+        0L
+    }
+
+    private fun clearCache() {
+        try { cacheDir.deleteRecursively() } catch (_: Exception) { }
+        if (Build.VERSION.SDK_INT < 30) {
+            Toast.makeText(this, "En tu versión de Android, toca \"Liberar espacio\" o \"Borrar caché\"", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+            return
+        }
+        if (!Environment.isExternalStorageManager()) {
+            AlertDialog.Builder(this)
+                .setTitle("Permiso necesario")
+                .setMessage(
+                    "Android solo deja borrar la caché de todas las apps a las apps con " +
+                        "\"Acceso a todos los archivos\". Escudo lo usa únicamente para esto.\n\n" +
+                        "Activa el permiso y vuelve a tocar el botón."
+                )
+                .setPositiveButton("Dar permiso") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                        )
+                    } catch (_: ActivityNotFoundException) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    }
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+        freeBefore = freeBytes()
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(StorageManager.ACTION_CLEAR_APP_CACHE), REQ_CACHE)
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+        }
     }
 
     private fun startVpnFlow() {
@@ -148,6 +239,18 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CACHE) {
+            if (resultCode == RESULT_OK) {
+                handler.postDelayed({
+                    val freed = freeBytes() - freeBefore
+                    val msg = if (freed > 0) "Caché borrada: se liberaron " + Formatter.formatShortFileSize(this, freed)
+                    else "Caché borrada"
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                    refresh()
+                }, 2000)
+            }
+            return
+        }
         if (requestCode != REQ_VPN) return
         if (resultCode == RESULT_OK) {
             Prefs.setVpnEnabled(this, true)
@@ -198,5 +301,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_VPN = 1
+        private const val REQ_CACHE = 3
     }
 }

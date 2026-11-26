@@ -116,6 +116,26 @@ class AppsActivity : Activity() {
                 btnAdb.visibility = View.GONE
             }
             v.findViewById<Button>(R.id.btnDetails).setOnClickListener { openDetails(e.pkg) }
+            val btnPerm = v.findViewById<Button>(R.id.btnPerm)
+            if (e.isAdmin || e.canOverlay) {
+                btnPerm.visibility = View.VISIBLE
+                btnPerm.text = if (e.isAdmin) "Quitar administrador" else "Quitar \"mostrar encima\""
+                btnPerm.setOnClickListener {
+                    if (e.isAdmin) {
+                        Toast.makeText(
+                            act, "Busca \"Apps de administración del dispositivo\" y desactiva ${e.label}; luego desinstálala",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        act.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                    } else {
+                        act.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${e.pkg}"))
+                        )
+                    }
+                }
+            } else {
+                btnPerm.visibility = View.GONE
+            }
             return v
         }
 

@@ -10,6 +10,13 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Necesario para abrir el diálogo de desinstalación -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Limpieza de caché de todas las apps (Android 11+) -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Modo juego -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <application
         android:name=".EscudoApp"
@@ -52,6 +59,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Vigilancia de aplicaciones instaladas en segundo plano" />
+        </service>
+
+        <service
+            android:name=".GameModeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Modo juego: Wi-Fi de baja latencia y medición de ping" />
         </service>
 
         <receiver
