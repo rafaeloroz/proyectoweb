@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ class MainActivity : Activity() {
     private lateinit var swVpn: Switch
     private lateinit var swMonitor: Switch
     private lateinit var tvBlocked: TextView
+    private lateinit var tvStatus: TextView
     private lateinit var tvListSize: TextView
     private lateinit var tvRecent: TextView
     private lateinit var tvNewApps: TextView
@@ -42,6 +44,7 @@ class MainActivity : Activity() {
         swVpn = findViewById(R.id.swVpn)
         swMonitor = findViewById(R.id.swMonitor)
         tvBlocked = findViewById(R.id.tvBlocked)
+        tvStatus = findViewById(R.id.tvStatus)
         tvListSize = findViewById(R.id.tvListSize)
         tvRecent = findViewById(R.id.tvRecent)
         tvNewApps = findViewById(R.id.tvNewApps)
@@ -103,7 +106,27 @@ class MainActivity : Activity() {
         ignoreSwitch = false
     }
 
+    private fun privateDnsHost(): String? = try {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks.firstNotNullOfOrNull { n ->
+            cm.getLinkProperties(n)?.privateDnsServerName
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     private fun refresh() {
+        val sb = StringBuilder()
+        if (AdBlockVpnService.isRunning) {
+            sb.append("🟢 Bloqueador ACTIVO · consultas revisadas: ${AdBlockVpnService.queryCount.get()}")
+        } else {
+            sb.append("🔴 Bloqueador APAGADO: activa el interruptor de arriba")
+        }
+        privateDnsHost()?.let {
+            sb.append("\n⚠ Tienes \"DNS privado\" ($it) activado: eso salta el bloqueo. ")
+                .append("Ve a Ajustes → Conexiones/Red → DNS privado y ponlo en \"Desactivado\".")
+        }
+        tvStatus.text = sb.toString()
         tvBlocked.text = "Anuncios/rastreadores bloqueados: ${AdBlockVpnService.blockedCount.get()}"
         tvListSize.text = if (Blocklist.loaded) "Dominios en la lista: ${Blocklist.size}" else "Cargando lista..."
         val recent = AdBlockVpnService.recentBlocked()

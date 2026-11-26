@@ -38,6 +38,7 @@ class AdBlockVpnService : VpnService() {
         @Volatile var isRunning = false
             private set
         val blockedCount = AtomicLong(0)
+        val queryCount = AtomicLong(0)
         private val recent = ArrayDeque<String>()
 
         private fun addRecent(d: String) = synchronized(recent) {
@@ -163,6 +164,7 @@ class AdBlockVpnService : VpnService() {
         val dstPort = u16(p, ihl + 2)
         if (dstPort != 53) return
         val dns = p.copyOfRange(ihl + 8, totalLen)
+        queryCount.incrementAndGet()
         val q = DnsPacket.parseQuestion(dns)
         if (q != null && Blocklist.isBlocked(q.name)) {
             blockedCount.incrementAndGet()
