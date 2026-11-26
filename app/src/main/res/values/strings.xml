@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Escudo</string>
+    <string name="apps_title">Apps instaladas</string>
+    <string name="ads_section">Bloqueador de anuncios</string>
+    <string name="ads_switch">Bloquear anuncios y rastreadores</string>
+    <string name="ads_hint">Funciona como una VPN local: no envía tu tráfico a ningún servidor. Solo filtra las consultas DNS de dominios de publicidad en todas las apps y navegadores.</string>
+    <string name="update_list">Actualizar lista de bloqueo (StevenBlack)</string>
+    <string name="recent_title">Últimos bloqueados:</string>
+    <string name="apps_section">Apps instaladas en segundo plano</string>
+    <string name="monitor_switch">Avisarme cuando se instale una app</string>
+    <string name="review_apps">Revisar y quitar apps sospechosas</string>
+    <string name="only_suspicious">Mostrar solo sospechosas y nuevas</string>
+    <string name="mark_reviewed">Marcar todo como revisado</string>
+    <string name="uninstall">Desinstalar</string>
+    <string name="details">Detalles</string>
+    <string name="adb">Copiar ADB</string>
+</resources>
