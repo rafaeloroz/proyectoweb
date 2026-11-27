@@ -71,9 +71,11 @@ class AppsActivity : Activity() {
         shown.clear()
         shown.addAll(if (cbOnlySuspicious.isChecked) all.filter { it.reason != null || it.isNew } else all)
         adapter.notifyDataSetChanged()
-        val sus = all.count { it.reason != null }
+        val danger = all.count { it.severity == 3 }
+        val doubt = all.count { it.severity == 2 }
+        val sys = all.count { it.severity == 1 }
         val nuevas = all.count { it.isNew }
-        tvSummary.text = "$sus sospechosa(s) · $nuevas nueva(s) · ${all.size} en total"
+        tvSummary.text = "🔴 $danger peligrosa(s) · 🟠 $doubt dudosa(s) · ⚪ $sys del sistema · $nuevas nueva(s)"
     }
 
     private class AppAdapter(val act: Activity, items: List<AppEntry>) :
@@ -90,8 +92,18 @@ class AppsActivity : Activity() {
             val tvReason = v.findViewById<TextView>(R.id.tvReason)
             if (e.reason != null) {
                 tvReason.visibility = View.VISIBLE
-                tvReason.text = "⚠ " + e.reason
-                tvReason.setTextColor(Color.rgb(198, 40, 40))
+                tvReason.text = when (e.severity) {
+                    3 -> "🔴 PELIGROSA – desinstálala\n⚠ "
+                    2 -> "🟠 Dudosa – revisa si la instalaste tú\n⚠ "
+                    else -> "⚪ Servicio del sistema molesto\n⚠ "
+                } + e.reason
+                tvReason.setTextColor(
+                    when (e.severity) {
+                        3 -> Color.rgb(198, 40, 40)
+                        2 -> Color.rgb(230, 81, 0)
+                        else -> Color.rgb(97, 97, 97)
+                    }
+                )
             } else {
                 tvReason.visibility = View.GONE
             }
