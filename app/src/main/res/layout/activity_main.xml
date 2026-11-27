@@ -61,6 +61,39 @@
             android:layout_marginTop="8dp"
             android:text="@string/update_list" />
 
+        <CheckBox
+            android:id="@+id/cbStrong"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Protección reforzada: +240.000 dominios de anuncios, adware y malware (HaGeZi Pro)" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/etAllow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Dominio a permitir (si algo dejó de funcionar)"
+                android:inputType="textUri"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/btnAllow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Permitir" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvAllowed"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="12sp" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -112,6 +145,59 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/review_apps" />
+
+        <Button
+            android:id="@+id/btnWho"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="🔎 ¿Quién mostró ese anuncio?" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="20dp"
+            android:background="#33000000" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Mantener Escudo siempre activo"
+            android:textColor="@color/accent"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:text="Haz los 3 pasos para que Escudo no se cierre al limpiar las apps recientes."
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnAlwaysOn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. VPN siempre activa" />
+
+        <Button
+            android:id="@+id/btnBattery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="2. Quitar restricción de batería" />
+
+        <Button
+            android:id="@+id/btnAutostart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="3. Permitir inicio automático" />
+
+        <TextView
+            android:id="@+id/tvKeepAlive"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:textSize="13sp" />
 
         <View
             android:layout_width="match_parent"

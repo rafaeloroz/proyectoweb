@@ -37,6 +37,13 @@ Sin root no se puede priorizar el tráfico de un juego sobre otras apps (QoS rea
 - Medición de **ping y jitter** cada 5 s en la notificación.
 - Con el bloqueador activo, los anuncios dentro de los juegos tampoco cargan.
 
+## 6. Más potencia (v3.0)
+- **Protección reforzada** opcional: añade la lista HaGeZi Pro (~240.000 dominios de anuncios, adware y malware).
+- **Dominios permitidos**: si algo deja de funcionar, toca un dominio en "Últimos bloqueados" para permitirlo.
+- **¿Quién mostró ese anuncio?**: con "Acceso a datos de uso", muestra qué apps se abrieron en los últimos 15 min y permite desinstalarlas.
+- Detecta apps que **imitan nombres del sistema** ("System Service", "System Settings"…) y apps **desactivadas por Play Protect**.
+- **Siempre activo**: se reinicia solo si el sistema lo cierra (alarma de vigilancia, al cerrar recientes y al actualizar), con accesos directos a "VPN siempre activa", batería sin restricciones e inicio automático (Xiaomi, Huawei, Oppo, Vivo, Tecno/Infinix).
+
 ## Cómo obtener el APK
 Cada `push` compila el APK con GitHub Actions:
 - **Releases** del repositorio → descarga `Escudo.apk` desde el móvil, o

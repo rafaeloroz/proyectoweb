@@ -38,6 +38,7 @@ class MonitorService : Service() {
         startForegroundCompat()
         if (receiver == null) register()
         isRunning = true
+        BootReceiver.scheduleWatchdog(this)
         return START_STICKY
     }
 
@@ -106,6 +107,12 @@ class MonitorService : Service() {
             )
             .build()
         nm.notify(id, n)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Al "cerrar todo" algunos teléfonos matan el servicio: programamos volver en 2 s.
+        BootReceiver.schedule(this, 2000)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

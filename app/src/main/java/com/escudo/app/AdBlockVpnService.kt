@@ -63,6 +63,7 @@ class AdBlockVpnService : VpnService() {
         }
         startForegroundCompat()
         if (tun == null) startVpn()
+        BootReceiver.scheduleWatchdog(this)
         return START_STICKY
     }
 
@@ -221,6 +222,12 @@ class AdBlockVpnService : VpnService() {
     override fun onRevoke() {
         Prefs.setVpnEnabled(this, false)
         stopVpn()
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Al "cerrar todo" algunos teléfonos matan el servicio: programamos volver en 2 s.
+        BootReceiver.schedule(this, 2000)
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

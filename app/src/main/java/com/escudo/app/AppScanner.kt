@@ -84,7 +84,22 @@ object AppScanner {
         "cleaner", "clean", "booster", "boost", "limpiador", "limpieza", "limpiar",
         "optimizer", "optimizador", "junk", "speed up", "acelerador", "battery saver",
         "ahorrador de bateria", "ahorrador de batería", "phone master", "cooler", "enfriador",
-        "antivirus free", "virus cleaner",
+        "antivirus free", "virus cleaner", "sweep", "sweeper", "cleanup", "clean master",
+        "phone cleaner", "file cleaner", "super clean",
+    )
+
+    /** Palabras con las que el malware se hace pasar por el sistema. */
+    private val SYSTEM_IMPOSTOR_WORDS = listOf(
+        "system", "sistema", "service", "servicio", "settings", "ajustes", "configuración",
+        "android", "google", "security", "seguridad", "update", "actualización", "network",
+        "wi-fi", "wifi", "battery", "core", "framework",
+    )
+
+    /** Apps legítimas muy conocidas que no deben marcarse por su nombre. */
+    private val IMPOSTOR_SAFE_PREFIXES = listOf(
+        "com.google.", "com.android.", "com.samsung.", "com.sec.", "com.miui.", "com.xiaomi.",
+        "com.huawei.", "com.motorola.", "com.oppo.", "com.coloros.", "com.oneplus.", "com.realme.",
+        "com.transsion.", "com.microsoft.", "com.whatsapp", "com.facebook.", "com.instagram.",
     )
 
     /** Datos que se calculan una sola vez por análisis. */
@@ -150,6 +165,14 @@ object AppScanner {
             if (ADWARE_WORDS.any { text.contains(it) }) {
                 reasons += "Se presenta como app de limpieza/optimización: muchas de estas son adware"
             }
+            val lowLabel = label.lowercase()
+            if (SYSTEM_IMPOSTOR_WORDS.any { lowLabel.contains(it) } &&
+                IMPOSTOR_SAFE_PREFIXES.none { pkg.startsWith(it) } &&
+                installer != "com.android.vending"
+            ) {
+                reasons += "Usa un nombre que imita al sistema (\"$label\") pero NO es del sistema: típico de malware"
+            }
+            if (!ai.enabled) reasons += "Está desactivada (posiblemente por Google Play Protect por ser dañina)"
             overlay = canOverlay(cx, info, ai.uid)
             if (overlay) reasons += "Puede mostrar ventanas y anuncios encima de otras apps"
             if (admin) reasons += "Es administradora del dispositivo, por eso no te deja desinstalarla"

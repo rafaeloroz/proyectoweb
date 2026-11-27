@@ -5,6 +5,9 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.os.PowerManager
+import android.widget.EditText
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -43,6 +46,9 @@ class MainActivity : Activity() {
     private lateinit var tvGame: TextView
     private lateinit var tvStorage: TextView
     private var freeBefore = 0L
+    private lateinit var cbStrong: CheckBox
+    private lateinit var tvAllowed: TextView
+    private lateinit var tvKeepAlive: TextView
     private var ignoreSwitch = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -85,6 +91,56 @@ class MainActivity : Activity() {
         tvGame = findViewById(R.id.tvGame)
         tvStorage = findViewById(R.id.tvStorage)
         findViewById<Button>(R.id.btnCache).setOnClickListener { clearCache() }
+
+        cbStrong = findViewById(R.id.cbStrong)
+        tvAllowed = findViewById(R.id.tvAllowed)
+        tvKeepAlive = findViewById(R.id.tvKeepAlive)
+        cbStrong.isChecked = Prefs.strongList(this)
+        cbStrong.setOnCheckedChangeListener { _, checked ->
+            Prefs.setStrongList(this, checked)
+            if (checked && !File(filesDir, Blocklist.STRONG_FILE).exists()) {
+                download(Blocklist.STRONG_URL, Blocklist.STRONG_FILE)
+            } else {
+                Thread { Blocklist.load(applicationContext); runOnUiThread { refresh() } }.start()
+            }
+        }
+        val etAllow = findViewById<EditText>(R.id.etAllow)
+        findViewById<Button>(R.id.btnAllow).setOnClickListener {
+            val d = etAllow.text.toString().trim().lowercase()
+                .removePrefix("https://").removePrefix("http://").substringBefore('/').trimEnd('.')
+            if (d.contains('.')) {
+                allowDomain(d)
+                etAllow.setText("")
+            } else {
+                Toast.makeText(this, "Escribe un dominio, por ejemplo: ejemplo.com", Toast.LENGTH_SHORT).show()
+            }
+        }
+        tvAllowed.setOnLongClickListener {
+            Prefs.setAllowed(this, emptySet())
+            Blocklist.reloadAllowed(this)
+            Toast.makeText(this, "Lista de permitidos vaciada", Toast.LENGTH_SHORT).show()
+            refresh()
+            true
+        }
+        tvRecent.setOnClickListener {
+            val items = AdBlockVpnService.recentBlocked()
+            if (items.isEmpty()) return@setOnClickListener
+            AlertDialog.Builder(this)
+                .setTitle("¿Algo dejó de funcionar? Toca un dominio para permitirlo")
+                .setItems(items.toTypedArray()) { _, i -> allowDomain(items[i]) }
+                .setNegativeButton("Cerrar", null)
+                .show()
+        }
+        findViewById<Button>(R.id.btnWho).setOnClickListener { whoShowedAd() }
+        findViewById<Button>(R.id.btnAlwaysOn).setOnClickListener {
+            Toast.makeText(
+                this, "Toca ⚙ junto a \"Escudo\" y activa \"VPN siempre activa\" (no actives \"bloquear conexiones sin VPN\")",
+                Toast.LENGTH_LONG
+            ).show()
+            startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+        }
+        findViewById<Button>(R.id.btnBattery).setOnClickListener { requestBattery() }
+        findViewById<Button>(R.id.btnAutostart).setOnClickListener { openAutostart() }
         cbDnd.setOnCheckedChangeListener { _, checked ->
             val nm = getSystemService(NotificationManager::class.java)
             if (checked && !nm.isNotificationPolicyAccessGranted) {
@@ -166,6 +222,11 @@ class MainActivity : Activity() {
                 .append("Ve a Ajustes → Conexiones/Red → DNS privado y ponlo en \"Desactivado\".")
         }
         tvStatus.text = sb.toString()
+        val allowed = Prefs.allowed(this)
+        tvAllowed.text = if (allowed.isEmpty()) "" else "Permitidos (mantén pulsado para vaciar): " + allowed.sorted().joinToString(", ")
+        val ignoring = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        tvKeepAlive.text = (if (ignoring) "✔ Batería sin restricciones" else "✖ La batería puede cerrar Escudo: haz el paso 2") +
+            "\nEn Xiaomi también: abre recientes, mantén pulsada Escudo y toca el candado 🔒."
         tvStorage.text = "Espacio libre: " + Formatter.formatShortFileSize(this, freeBytes())
         tvGame.text = if (GameModeService.isRunning) {
             val p = GameModeService.lastPing
@@ -179,6 +240,96 @@ class MainActivity : Activity() {
         tvListSize.text = if (Blocklist.loaded) "Dominios en la lista: ${Blocklist.size}" else "Cargando lista..."
         val recent = AdBlockVpnService.recentBlocked()
         tvRecent.text = if (recent.isEmpty()) "(todavía nada)" else recent.joinToString("\n")
+    }
+
+    private fun allowDomain(d: String) {
+        Prefs.setAllowed(this, Prefs.allowed(this) + d)
+        Blocklist.reloadAllowed(this)
+        Toast.makeText(this, "Permitido: $d", Toast.LENGTH_SHORT).show()
+        refresh()
+    }
+
+    private fun requestBattery() {
+        val pm = getSystemService(PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            Toast.makeText(this, "Ya está sin restricciones de batería ✔", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+
+    private fun openAutostart() {
+        val candidates = listOf(
+            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
+        )
+        for (c in candidates) {
+            try {
+                startActivity(Intent().setComponent(c))
+                Toast.makeText(this, "Busca \"Escudo\" y actívalo", Toast.LENGTH_LONG).show()
+                return
+            } catch (_: Exception) {
+            }
+        }
+        Toast.makeText(this, "Busca \"Inicio automático\" o \"Batería → Sin restricciones\"", Toast.LENGTH_LONG).show()
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
+    private fun whoShowedAd() {
+        if (!AdFinder.hasAccess(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Permiso necesario")
+                .setMessage("Para saber qué app mostró el anuncio, Escudo necesita \"Acceso a datos de uso\". Actívalo para Escudo y vuelve a tocar el botón.")
+                .setPositiveButton("Dar permiso") { _, _ -> startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            return
+        }
+        Thread {
+            val list = AdFinder.recent(applicationContext)
+            runOnUiThread {
+                if (list.isEmpty()) {
+                    Toast.makeText(this, "No se registró ninguna app en los últimos 15 minutos", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val now = System.currentTimeMillis()
+                val labels = list.map { s ->
+                    val mins = (now - s.time) / 60_000
+                    val ago = if (mins < 1) "hace menos de 1 min" else "hace $mins min"
+                    (if (s.entry?.reason != null) "⚠ " else "") + s.label + " · " + ago
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Apps que se abrieron (la de arriba es la más reciente). ⚠ = sospechosa")
+                    .setItems(labels.toTypedArray()) { _, i -> showSeen(list[i]) }
+                    .setNegativeButton("Cerrar", null)
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun showSeen(s: AdFinder.Seen) {
+        AlertDialog.Builder(this)
+            .setTitle(s.label)
+            .setMessage(
+                s.pkg + "\nInstalada por: " + (s.entry?.installerLabel ?: "?") +
+                    (s.entry?.reason?.let { "\n\n⚠ $it" } ?: "\n\nNo parece sospechosa.")
+            )
+            .setPositiveButton("Desinstalar") { _, _ ->
+                startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:${s.pkg}")))
+            }
+            .setNeutralButton("Detalles") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${s.pkg}")))
+            }
+            .setNegativeButton("Cerrar", null)
+            .show()
     }
 
     private fun freeBytes(): Long = try {
@@ -271,17 +422,22 @@ class MainActivity : Activity() {
     }
 
     private fun downloadList() {
+        download(Blocklist.SOURCE_URL, Blocklist.DOWNLOADED_FILE)
+        if (Prefs.strongList(this)) download(Blocklist.STRONG_URL, Blocklist.STRONG_FILE)
+    }
+
+    private fun download(url: String, fileName: String) {
         btnUpdate.isEnabled = false
         tvListSize.text = "Descargando lista actualizada..."
         Thread {
             val ok = try {
-                val tmp = File(filesDir, Blocklist.DOWNLOADED_FILE + ".tmp")
-                val conn = URL(Blocklist.SOURCE_URL).openConnection() as HttpURLConnection
+                val tmp = File(filesDir, "$fileName.tmp")
+                val conn = URL(url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15000
-                conn.readTimeout = 30000
+                conn.readTimeout = 60000
                 conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
                 conn.disconnect()
-                tmp.renameTo(File(filesDir, Blocklist.DOWNLOADED_FILE))
+                tmp.renameTo(File(filesDir, fileName))
                 Blocklist.load(applicationContext)
                 true
             } catch (_: Exception) {

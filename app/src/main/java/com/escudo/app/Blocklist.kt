@@ -8,6 +8,11 @@ import java.util.Locale
 object Blocklist {
     const val DOWNLOADED_FILE = "hosts_descargado.txt"
     const val SOURCE_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+    /** Lista reforzada: HaGeZi Pro (~240.000 dominios de anuncios, rastreo, malware y adware). */
+    const val STRONG_FILE = "hosts_reforzada.txt"
+    const val STRONG_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"
+
+    @Volatile private var allowed: Set<String> = emptySet()
 
     @Volatile private var domains: Set<String> = emptySet()
     @Volatile var loaded = false
@@ -31,6 +36,11 @@ object Blocklist {
         }
         val f = File(ctx.filesDir, DOWNLOADED_FILE)
         if (f.exists()) f.bufferedReader().useLines { lines -> lines.forEach { parseLine(it, set) } }
+        val strong = File(ctx.filesDir, STRONG_FILE)
+        if (Prefs.strongList(ctx) && strong.exists()) {
+            strong.bufferedReader().useLines { lines -> lines.forEach { parseLine(it, set) } }
+        }
+        allowed = Prefs.allowed(ctx)
         domains = set
         loaded = true
     }
@@ -49,9 +59,26 @@ object Blocklist {
         set.add(dl)
     }
 
+    fun reloadAllowed(ctx: Context) {
+        allowed = Prefs.allowed(ctx)
+    }
+
+    private fun isAllowed(name: String): Boolean {
+        val a = allowed
+        if (a.isEmpty()) return false
+        var n = name.trimEnd('.')
+        while (true) {
+            if (a.contains(n)) return true
+            val i = n.indexOf('.')
+            if (i < 0) return false
+            n = n.substring(i + 1)
+        }
+    }
+
     fun isBlocked(name: String): Boolean {
         val s = domains
         if (s.isEmpty()) return false
+        if (isAllowed(name)) return false
         var n = name.trimEnd('.')
         while (true) {
             if (s.contains(n)) return true
